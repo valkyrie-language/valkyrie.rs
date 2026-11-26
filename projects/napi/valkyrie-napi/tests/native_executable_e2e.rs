@@ -124,7 +124,9 @@ fn native_placeholder_matches_explicit_windows_target() {
     assert_eq!(native.platform, explicit.platform, "`native` 必须展开成与显式目标相同的平台描述");
     assert_eq!(native.contract, explicit.contract, "`native` 必须与显式机器目标携带同一产物合同");
 
-    let (outcome, root) = build_for("native", SOURCE, "native", "native");
+    // D6 合同：`native` 是请求层占位符（`TargetRequest`/resolver 展开），manifest
+    // 作者面 `build.target` 必须是平台身份三元组；这里请求层用 `native`、清单用显式三元组。
+    let (outcome, root) = build_for("native", SOURCE, "native", "x86_64-pc-windows-msvc");
     assert!(outcome.ok, "legion build --target native 失败: {:?}", outcome.error);
     let executable = artifact_with_extension(&outcome, "exe");
     assert_eq!(run_pe_and_read_exit_code(&executable), 42, "`native` 与显式目标必须产出等价行为");
