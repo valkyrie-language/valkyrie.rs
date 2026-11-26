@@ -1,8 +1,5 @@
 import {createRequire} from 'node:module';
-import {existsSync} from 'node:fs';
 import {arch, platform} from 'node:os';
-import path from 'node:path';
-import {fileURLToPath} from 'node:url';
 
 export type LegionLibraryExport = {
     logicalName: string;
@@ -125,7 +122,6 @@ type ValkyrieNativeAddon = {
     legionInvokeOvmExport(module: string, entry: string, argsJson: string): string;
 };
 
-const pkgRoot = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
 
 /** Host triple used for platform-named native binaries (`valkyrie.<triple>.node`). */
@@ -158,44 +154,42 @@ export function hostPlatformKey(): string {
     return `${platform()}-${arch()}`;
 }
 
+/** 宿主平台的绑定包名（`@nyar/valkyrie-<short>`）。 */
+function platformPackageName(): string {
+    return `@nyar/valkyrie-${platformShort()}`;
+}
+
+/** 平台包入口形态（`index.mjs`：default 导出绑定 + `nativePath`）。 */
+type PlatformModule = {
+    default?: ValkyrieNativeAddon;
+    nativePath?: string;
+};
+
 /**
- * Resolve native `.node` via the platform optionalDependency (`@nyar/valkyrie-<short>`).
+ * 只走 Node 模块解析加载平台包——`.node` 是模块，不做 fs 候选探测。
+ */
+function loadPlatformModule(): PlatformModule {
+    const packageName = platformPackageName();
+    try {
+        return require(packageName) as PlatformModule;
+    } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        throw new Error(`valkyrie native addon not installed for ${packageName} (host ${hostPlatformKey()}). Run: node scripts/build.mjs napi\n${reason}`);
+    }
+}
+
+/**
+ * 原生 `.node` 路径，供子进程传递（legion host 的 `VALKYRIE_NATIVE` 注入）。
  *
- * `VALKYRIE_NATIVE` 覆盖解析结果：用于本地验证刚构建的 addon（平台目录被其它
- * 宿主进程占用时无法覆盖），与 harness 的 `VALKYRIE_ASGARD` 同型。
+ * `VALKYRIE_NATIVE` 覆盖解析结果：用于本地验证刚构建的 addon，与 harness 的
+ * `VALKYRIE_ASGARD` 同型。
  */
 export function resolveNativePath(): string {
     const override = process.env.VALKYRIE_NATIVE;
     if (override && override.trim().length > 0) return override;
-    const triple = platformTriple();
-    const short = platformShort(triple);
-    const packageName = `@nyar/valkyrie-${short}`;
-    const binary = nativeBinaryName(triple);
-    const candidates: string[] = [];
-
-    try {
-        const pkgJson = require.resolve(`${packageName}/package.json`);
-        const pkgDir = path.dirname(pkgJson);
-        candidates.push(path.join(pkgDir, 'lib', binary));
-        candidates.push(path.join(pkgDir, binary));
-    } catch {
-        /* optional dep not installed */
-    }
-
-    candidates.push(path.join(pkgRoot, '..', '..', 'platforms', `valkyrie-${short}`, 'lib', binary));
-    candidates.push(path.join(pkgRoot, '..', '..', 'platforms', `valkyrie-${short}`, binary));
-    candidates.push(path.join(pkgRoot, '..', 'node_modules', packageName, 'lib', binary));
-    candidates.push(path.join(pkgRoot, 'node_modules', packageName, 'lib', binary));
-
-    for (const candidate of candidates) {
-        if (existsSync(candidate)) return candidate;
-    }
-
-    throw new Error(
-        `valkyrie native addon not found for ${packageName}. Run: node scripts/build.mjs napi\n` +
-        `Looked in:\n${candidates.map((c) => `  - ${c}`).join('\n')}\n` +
-        `(host ${hostPlatformKey()})`,
-    );
+    const nativePath = loadPlatformModule().nativePath;
+    if (!nativePath) throw new Error(`${platformPackageName()} does not export \`nativePath\``);
+    return nativePath;
 }
 
 let nativeAddon: ValkyrieNativeAddon | undefined;
@@ -203,7 +197,13 @@ let nativeAddon: ValkyrieNativeAddon | undefined;
 /** 加载当前平台的 valkyrie-napi 绑定。 */
 export function loadNative(): ValkyrieNativeAddon {
     if (nativeAddon) return nativeAddon;
-    nativeAddon = require(resolveNativePath()) as ValkyrieNativeAddon;
+    const override = process.env.VALKYRIE_NATIVE;
+    if (override && override.trim().length > 0) {
+        nativeAddon = require(override) as ValkyrieNativeAddon;
+        return nativeAddon;
+    }
+    const platform = loadPlatformModule();
+    nativeAddon = (platform.default ?? platform) as ValkyrieNativeAddon;
     return nativeAddon;
 }
 
