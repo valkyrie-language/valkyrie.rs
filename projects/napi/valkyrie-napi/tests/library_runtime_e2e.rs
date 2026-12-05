@@ -2,8 +2,8 @@
 //! 共享镜像，独立消费者经系统加载器（`LoadLibraryExW` + `GetProcAddress`）调用，
 //! 验证符号解析、跨边界调用与 `FreeLibrary` 卸载，并重复装载确认无一次性泄漏。
 //!
-//! 首批导出面只开放已验证的标量形状（`i64`/`f64`/`bool`）；数组与文本跨边界
-//! 需要不透明句柄或显式序列投影合同，不在本门开放。
+//! 首批导出面只开放已验证的标量形状（`i64`/`f64`/`bool`）；Win64 第 5 个及
+//! 后续参数走栈槽。数组与文本跨边界需要不透明句柄或显式序列投影合同，不在本门开放。
 
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
@@ -69,6 +69,25 @@ micro c_clamp(value: i64, low: i64, high: i64) -> i64 {
 [export]
 micro c_is_negative(value: i64) -> bool {
     return value < 0
+}
+
+micro stack_internal(a: i64, b: i64, c: i64, d: i64, e: i64) -> i64 {
+    return a + b + c + d + e
+}
+
+[export]
+micro c_sum5(a: i64, b: f64, c: i64, d: f64, e: i64) -> f64 {
+    return b + d + (a + c + e) as f64
+}
+
+[export]
+micro c_sum8(a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64, h: i64) -> i64 {
+    return a + b + c + d + e + f + g + h
+}
+
+[export]
+micro c_stack_call(a: i64, b: i64, c: i64, d: i64, e: i64) -> i64 {
+    return app::stack_internal(a, b, c, d, e)
 }
 "#
 }
@@ -166,6 +185,14 @@ fn exercise_round(dll: &Path) {
     assert_eq!(clamp(50, 0, 10), 10, "上界钳制");
     let negative: extern "system" fn(i64) -> bool = unsafe { std::mem::transmute(symbol(module, "c_is_negative")) };
     assert!(negative(-1) && !negative(0), "`bool` 返回载体必须归一为 0/1");
+    let sum5: extern "system" fn(i64, f64, i64, f64, i64) -> f64 = unsafe { std::mem::transmute(symbol(module, "c_sum5")) };
+    assert_eq!(sum5(1, 2.5, 3, 4.5, 5), 16.0, "第 5 个整数实参必须从 Win64 栈槽读取");
+    let sum8: extern "system" fn(i64, i64, i64, i64, i64, i64, i64, i64) -> i64 =
+        unsafe { std::mem::transmute(symbol(module, "c_sum8")) };
+    assert_eq!(sum8(1, 2, 3, 4, 5, 6, 7, 8), 36, "第 5-8 个栈实参必须保持各自位置");
+    let stack_call: extern "system" fn(i64, i64, i64, i64, i64) -> i64 =
+        unsafe { std::mem::transmute(symbol(module, "c_stack_call")) };
+    assert_eq!(stack_call(10, 20, 30, 40, 50), 150, "guest 内部调用必须使用同一套栈实参布局");
 
     assert!(module_present(dll), "装载期间模块必须驻留进程：{}", dll.display());
     let released = unsafe { FreeLibrary(module) };
@@ -220,27 +247,6 @@ fn shared_library_exports_call_and_unload_through_system_loader() {
 fn library_without_exports_fails_closed() {
     let (outcome, root) = build_library("noexport", "namespace app;\nmicro helper(a: i64) -> i64 {\n    return a + 1\n}\n");
     assert!(!outcome.ok, "无导出面的库交付必须被拒绝");
-    let _ = std::fs::remove_dir_all(root);
-}
-
-/// 第 5 个形参超出 Win64 寄存器传参上限（整数 4 + 浮点 4，栈上传参未实现）：
-/// 必须在 lowering 阶段结构化拒绝并指名函数与上限，不能静默错位传参。
-#[cfg(windows)]
-#[test]
-fn library_with_five_parameters_reports_the_register_limit() {
-    let source = r#"namespace app;
-
-[export]
-micro five(a: i64, b: f64, c: i64, d: f64, e: i64) -> i64 {
-    return a
-}
-"#;
-    let (outcome, root) = build_library("five-params", source);
-    assert!(!outcome.ok, "五个形参的导出必须在 lowering 阶段被拒绝: {:?}", outcome.artifacts);
-    let error = outcome.error.unwrap_or_default();
-    assert!(error.contains("five"), "诊断必须指名被拒函数: {error}");
-    assert!(error.contains("5 个形参"), "诊断必须说明形参数量: {error}");
-    assert!(error.contains("上限"), "诊断必须给出寄存器传参上限: {error}");
     let _ = std::fs::remove_dir_all(root);
 }
 
