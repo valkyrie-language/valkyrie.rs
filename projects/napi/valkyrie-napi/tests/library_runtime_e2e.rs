@@ -86,6 +86,11 @@ micro c_sum8(a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64, h: i64) -> 
 }
 
 [export]
+micro c_float5(a: f64, b: f64, c: f64, d: f64, e: f64) -> f64 {
+    return a + b + c + d + e
+}
+
+[export]
 micro c_stack_call(a: i64, b: i64, c: i64, d: i64, e: i64) -> i64 {
     return app::stack_internal(a, b, c, d, e)
 }
@@ -190,6 +195,9 @@ fn exercise_round(dll: &Path) {
     let sum8: extern "system" fn(i64, i64, i64, i64, i64, i64, i64, i64) -> i64 =
         unsafe { std::mem::transmute(symbol(module, "c_sum8")) };
     assert_eq!(sum8(1, 2, 3, 4, 5, 6, 7, 8), 36, "第 5-8 个栈实参必须保持各自位置");
+    let float5: extern "system" fn(f64, f64, f64, f64, f64) -> f64 =
+        unsafe { std::mem::transmute(symbol(module, "c_float5")) };
+    assert_eq!(float5(0.5, 1.5, 2.5, 3.5, 4.5), 12.5, "第 5 个浮点实参必须从栈槽装入");
     let stack_call: extern "system" fn(i64, i64, i64, i64, i64) -> i64 =
         unsafe { std::mem::transmute(symbol(module, "c_stack_call")) };
     assert_eq!(stack_call(10, 20, 30, 40, 50), 150, "guest 内部调用必须使用同一套栈实参布局");
