@@ -240,10 +240,10 @@ fn float_to_int_out_of_range_and_nan_take_defined_failure_exit() {
     }
 }
 
-/// 超出寄存器传参上限的调用必须结构化失败：栈上传参能力未开放，不得静默错编。
+/// 第 5 个浮点实参走 Win64 栈槽；guest 内部调用与入口参数读取必须一致。
 #[cfg(windows)]
 #[test]
-fn five_register_arguments_fail_closed_at_build() {
+fn five_floating_arguments_execute_through_stack_slots() {
     let source = r#"namespace app;
 
 micro five(a: f64, b: f64, c: f64, d: f64, e: f64) -> f64 {
@@ -260,8 +260,7 @@ micro main() -> i64 {
 }
 "#;
     let (outcome, root) = build("five-args", source);
-    assert!(!outcome.ok, "5 参浮点调用必须被结构化拒绝，而非静默错编");
-    let error = outcome.error.unwrap_or_default();
-    assert!(error.contains("寄存器传参上限") || error.contains("栈上传参未实现"), "诊断必须说明未开放的能力：{error}");
+    assert!(outcome.ok, "5 参浮点调用必须经栈槽构建成功：{:?}", outcome.error);
+    assert_eq!(exit_code(&executable(&outcome)), 0, "第 5 个浮点实参必须正确参与求和");
     let _ = fs::remove_dir_all(root);
 }
