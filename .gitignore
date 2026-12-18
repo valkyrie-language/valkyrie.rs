@@ -12,7 +12,6 @@
 # Rust
 .cargo/config.toml
 target/
-Cargo.lock
 
 # Node
 node_modules/
@@ -20,7 +19,6 @@ dist/
 *.node
 *.wasm
 package-lock.json
-pnpm-lock.yaml
 
 # Valkyrie
 .cache/

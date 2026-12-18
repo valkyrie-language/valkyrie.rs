@@ -1,0 +1,112 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+importers:
+
+  .: {}
+
+  projects/harness/valkyrie-harness:
+    devDependencies:
+      '@nyar/valkyrie':
+        specifier: 0.0.21
+        version: 0.0.21
+
+  projects/ts/emulators/valkyrie:
+    dependencies:
+      '@vmz/commander':
+        specifier: ^0.3.5
+        version: 0.3.19
+      '@vmz/diagnostic':
+        specifier: ^0.3.5
+        version: 0.3.19
+    optionalDependencies:
+      '@nyar/valkyrie-darwin-arm64':
+        specifier: workspace:*
+        version: link:../../platforms/valkyrie-darwin-arm64
+      '@nyar/valkyrie-darwin-x64':
+        specifier: workspace:*
+        version: link:../../platforms/valkyrie-darwin-x64
+      '@nyar/valkyrie-linux-x64':
+        specifier: workspace:*
+        version: link:../../platforms/valkyrie-linux-x64
+      '@nyar/valkyrie-win32-x64':
+        specifier: workspace:*
+        version: link:../../platforms/valkyrie-win32-x64
+
+  projects/ts/platforms/valkyrie-darwin-arm64: {}
+
+  projects/ts/platforms/valkyrie-darwin-x64: {}
+
+  projects/ts/platforms/valkyrie-linux-x64: {}
+
+  projects/ts/platforms/valkyrie-win32-x64: {}
+
+packages:
+
+  '@nyar/valkyrie-darwin-arm64@0.0.21':
+    resolution: {integrity: sha512-l0zdXkCv4WgXNNdAvy9Zj1btvQJkCYtVUKVM2z2odbZiYDg6e0DWQxx0i35jqscb220N3t5FwSC8yXMR1XKbTg==}
+    engines: {node: '>=20'}
+    cpu: [arm64]
+    os: [darwin]
+
+  '@nyar/valkyrie-darwin-x64@0.0.21':
+    resolution: {integrity: sha512-rTWxqnRiqYwwVA6cB26Ky5UsXW63Qq2Wye+lctJ1I759+vurAzfKAJId4wXw90GkyS8J7RDWjy37wJZSXpaD5g==}
+    engines: {node: '>=20'}
+    cpu: [x64]
+    os: [darwin]
+
+  '@nyar/valkyrie-linux-x64@0.0.21':
+    resolution: {integrity: sha512-RadGfUpDaq6Lh1p/TYuvS1ZOCCbnrazX78d06mx2rrYmg+I9EBzQWwib6V+CW1Yv0di0fMgUGkAoPqX27AA0BQ==}
+    engines: {node: '>=20'}
+    cpu: [x64]
+    os: [linux]
+
+  '@nyar/valkyrie-win32-x64@0.0.21':
+    resolution: {integrity: sha512-6+xYTZiGZD2tD9qiqBxeIA0W50L3zdHMau7OIDZ/WS49mFi2Y1MLbWVRanMCfqVJoPCvjbvP+CEAa5/X2qVYyw==}
+    engines: {node: '>=20'}
+    cpu: [x64]
+    os: [win32]
+
+  '@nyar/valkyrie@0.0.21':
+    resolution: {integrity: sha512-Qx6qMeGibnqhOLcUm21rmaucYlBUdYNat+KyE61Ne9XytK1mclHDHG7jTDuXbmYzc+pkDJnwZmPa10dLmeBZ0Q==}
+    engines: {node: '>=22.18.0'}
+    hasBin: true
+
+  '@vmz/commander@0.3.19':
+    resolution: {integrity: sha512-siUW1QtHcCUdeYWQe9+UIZ9I3fV20RV8UkoaI7brEEyU17Wf6jHQCAA2tbBFgCgfpWfWdDXAYzLY+al2SjKgSQ==}
+    engines: {node: '>=20'}
+
+  '@vmz/diagnostic@0.3.19':
+    resolution: {integrity: sha512-R9vIpckXHkes08nW9Ktgs88HT81dXpQvLxQt3dlqCO/rSP/JEa0KpdC4Aqp3HDkuMV4J6qzAOWC7vlLWeSU8Rg==}
+    engines: {node: '>=20'}
+
+snapshots:
+
+  '@nyar/valkyrie-darwin-arm64@0.0.21':
+    optional: true
+
+  '@nyar/valkyrie-darwin-x64@0.0.21':
+    optional: true
+
+  '@nyar/valkyrie-linux-x64@0.0.21':
+    optional: true
+
+  '@nyar/valkyrie-win32-x64@0.0.21':
+    optional: true
+
+  '@nyar/valkyrie@0.0.21':
+    dependencies:
+      '@vmz/commander': 0.3.19
+      '@vmz/diagnostic': 0.3.19
+    optionalDependencies:
+      '@nyar/valkyrie-darwin-arm64': 0.0.21
+      '@nyar/valkyrie-darwin-x64': 0.0.21
+      '@nyar/valkyrie-linux-x64': 0.0.21
+      '@nyar/valkyrie-win32-x64': 0.0.21
+
+  '@vmz/commander@0.3.19': {}
+
+  '@vmz/diagnostic@0.3.19': {}
