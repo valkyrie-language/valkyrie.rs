@@ -1,3 +1,4 @@
+# npm Trusted Publisher identity: valkyrie-language/valkyrie.rs / publish-npm.yml / NPM_PUBLISH
 name: Publish the Legion Rust seed
 
 on:
@@ -13,7 +14,7 @@ on:
         type: string
 
       publish:
-        description: Publish after verification and npm-release environment approval
+        description: Publish after verification and entering the NPM_PUBLISH environment
         required: true
         type: boolean
         default: false
@@ -86,7 +87,7 @@ jobs:
     if: inputs.publish
     needs: verify
     runs-on: ubuntu-latest
-    environment: npm-release
+    environment: NPM_PUBLISH
     permissions:
       id-token: write
     steps:
