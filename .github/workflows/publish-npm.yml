@@ -31,7 +31,7 @@ concurrency:
 
 jobs:
   verify:
-    if: github.ref == 'refs/heads/dev'
+    if: startsWith(github.ref, 'refs/tags/v0.0.')
     runs-on: ubuntu-latest
     permissions:
       actions: read
@@ -44,11 +44,18 @@ jobs:
           VERSION: ${{ inputs.version }}
         run: |
           [[ "$RUN_ID" =~ ^[0-9]+$ && "$VERSION" =~ ^0\.0\.[1-9][0-9]*$ ]]
+          if [[ "$GITHUB_REF_NAME" != "v$VERSION" ]]; then
+            echo "::error::Release tag does not match the requested npm version"
+            exit 1
+          fi
+          revision=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)
+          [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" |
-            jq -e --arg repo "$GITHUB_REPOSITORY" '
+            jq -e --arg repo "$GITHUB_REPOSITORY" --arg revision "$revision" '
               .path == ".github/workflows/legion-candidate.yml" and
               .head_repository.full_name == $repo and
               .head_branch == "dev" and
+              .head_sha == $revision and
               .conclusion == "success"'
       - uses: actions/download-artifact@v4
         with:
@@ -105,6 +112,6 @@ jobs:
         run: |
           sha256sum -c SHA256SUMS
           for part in win32-x64 linux-x64 darwin-x64 darwin-arm64; do
-            npm publish "./nyar-valkyrie-$part-$VERSION.tgz" --ignore-scripts --access public --provenance
+            npm publish "./nyar-valkyrie-$part-$VERSION.tgz" --ignore-scripts --access public --provenance --registry https://registry.npmjs.org
           done
-          npm publish "./nyar-valkyrie-$VERSION.tgz" --ignore-scripts --access public --provenance
+          npm publish "./nyar-valkyrie-$VERSION.tgz" --ignore-scripts --access public --provenance --registry https://registry.npmjs.org
