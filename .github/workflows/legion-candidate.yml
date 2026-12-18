@@ -1,0 +1,87 @@
+name: Legion release candidate
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [dev]
+    paths:
+      - '.github/workflows/legion-candidate.yml'
+      - 'Cargo.*'
+      - 'rust-toolchain.toml'
+      - 'pnpm-lock.yaml'
+      - 'package.json'
+      - 'pnpm-workspace.yaml'
+      - 'projects/napi/**'
+      - 'projects/ts/**'
+      - 'scripts/**'
+
+permissions:
+  contents: read
+
+jobs:
+  pack-cli:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: pnpm install --frozen-lockfile
+      - name: Pack the JS CLI
+        working-directory: projects/ts/emulators/valkyrie
+        run: |
+          mkdir -p "$RUNNER_TEMP/legion-cli"
+          pnpm pack --pack-destination "$RUNNER_TEMP/legion-cli"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: legion-cli
+          path: ${{ runner.temp }}/legion-cli/*.tgz
+          if-no-files-found: error
+
+  pack-platform:
+    needs: pack-cli
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: win32-x64, runner: windows-latest }
+          - { platform: linux-x64, runner: ubuntu-latest }
+          - { platform: darwin-x64, runner: macos-15-intel }
+          - { platform: darwin-arm64, runner: macos-15 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build:napi
+      - uses: actions/download-artifact@v4
+        with:
+          name: legion-cli
+          path: ${{ runner.temp }}/legion-cli
+      - name: Pack the native module for this host
+        working-directory: projects/ts/platforms/valkyrie-${{ matrix.platform }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/legion-platform"
+          pnpm pack --pack-destination "$RUNNER_TEMP/legion-platform"
+      - name: Install and exercise the packages outside the workspace
+        run: |
+          compiler=$(node --input-type=module -e 'import fs from "node:fs"; const rev = fs.readFileSync("Cargo.toml","utf8").match(/^package-manager-legion\s*=.*rev = "([0-9a-f]{40})"/m)?.[1]; if (!rev) process.exit(1); console.log(rev)')
+          npm install --prefix "$RUNNER_TEMP/legion-install" --ignore-scripts "$RUNNER_TEMP"/legion-cli/*.tgz "$RUNNER_TEMP"/legion-platform/*.tgz
+          node scripts/verify-legion-package.mjs "$RUNNER_TEMP/legion-install" "$compiler"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: legion-${{ matrix.platform }}
+          path: ${{ runner.temp }}/legion-platform/*.tgz
+          if-no-files-found: error
