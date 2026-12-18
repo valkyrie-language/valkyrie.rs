@@ -1,0 +1,109 @@
+name: Publish the Legion Rust seed
+
+on:
+  workflow_dispatch:
+    inputs:
+      candidate_run:
+        description: Successful Legion release candidate run ID from dev
+        required: true
+        type: string
+      version:
+        description: Exact 0.0.x version already packed and tested
+        required: true
+        type: string
+
+      publish:
+        description: Publish after verification and npm-release environment approval
+        required: true
+        type: boolean
+        default: false
+
+defaults:
+  run:
+    shell: bash
+
+permissions: {}
+
+concurrency:
+  group: legion-npm-release
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Verify the candidate run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.candidate_run }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          [[ "$RUN_ID" =~ ^[0-9]+$ && "$VERSION" =~ ^0\.0\.[1-9][0-9]*$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" |
+            jq -e --arg repo "$GITHUB_REPOSITORY" '
+              .path == ".github/workflows/legion-candidate.yml" and
+              .head_repository.full_name == $repo and
+              .head_branch == "dev" and
+              .conclusion == "success"'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.candidate_run }}
+          pattern: legion-*
+          path: candidate
+      - name: Verify the exact five packages
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          shopt -s failglob
+          mkdir ready
+          for part in win32-x64 linux-x64 darwin-x64 darwin-arm64 cli; do
+            suffix=""
+            if [[ "$part" != cli ]]; then suffix="-$part"; fi
+            archive="candidate/legion-$part/nyar-valkyrie$suffix-$VERSION.tgz"
+            tar -xOf "$archive" package/package.json |
+              jq -e --arg name "@nyar/valkyrie$suffix" --arg version "$VERSION" '
+                .name == $name and .version == $version and
+                (if $name == "@nyar/valkyrie" then
+                  (.optionalDependencies | length == 4 and all(.[]; . == $version)) and
+                  (["win32-x64", "linux-x64", "darwin-x64", "darwin-arm64"] |
+                    map("@nyar/valkyrie-" + .) | sort) == (.optionalDependencies | keys)
+                else true end)'
+            cp "$archive" ready/
+          done
+          (cd ready && sha256sum *.tgz > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-legion-npm
+          path: ready/
+          if-no-files-found: error
+
+  publish:
+    if: inputs.publish
+    needs: verify
+    runs-on: ubuntu-latest
+    environment: npm-release
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-legion-npm
+          path: release
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Publish the verified tarballs through npm trusted publishing
+        working-directory: release
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          sha256sum -c SHA256SUMS
+          for part in win32-x64 linux-x64 darwin-x64 darwin-arm64; do
+            npm publish "./nyar-valkyrie-$part-$VERSION.tgz" --ignore-scripts --access public --provenance
+          done
+          npm publish "./nyar-valkyrie-$VERSION.tgz" --ignore-scripts --access public --provenance
