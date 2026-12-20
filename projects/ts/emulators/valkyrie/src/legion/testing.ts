@@ -3,7 +3,7 @@ import {join} from 'node:path';
 
 import {loadNative, type LegionArtifactFreshness} from '../native.ts';
 
-export const NODE_WASM_TARGET = 'wasm32-node-unknown-wasm';
+export const WASM_TARGET = 'wasm32-unknown-unknown-wasm';
 
 /** OVM/Nyar 产物 manifest 里的 target 字段以 canonical triple 为准；freshness 以 manifest 为准。 */
 export const OVM_BUILD_TARGET = 'ovm';
