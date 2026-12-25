@@ -9,25 +9,33 @@
  *   node scripts/build.mjs napi
  *   node scripts/build.mjs napi --debug
  *   node scripts/build.mjs napi --all
+ *   node scripts/build.mjs napi --local (development only)
  */
 
 import {spawnSync} from 'node:child_process';
 import {copyFileSync, existsSync, mkdirSync, readFileSync} from 'node:fs';
 import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {resolveCompilerBuildIdentity} from './compiler-build-identity.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
-/** Read the exact compiler revision frozen by the tracked lockfile. */
-function boostBuildId() {
+function declaredCompilerRevision() {
     const manifest = readFileSync(join(ROOT, 'Cargo.toml'), 'utf8');
     const declared = manifest.match(/^package-manager-legion\s*=\s*\{[^}]*rev\s*=\s*"([0-9a-f]{40})"/m)?.[1];
-    const lock = readFileSync(join(ROOT, 'Cargo.lock'), 'utf8');
-    const entry = lock.match(/\[\[package\]\]\r?\nname = "package-manager-legion"\r?\nversion = "[^"]*"\r?\nsource = "git\+[^"\r\n]+\?rev=([0-9a-f]{40})#([0-9a-f]{40})"/);
-    if (!declared || entry?.[1] !== declared || entry?.[2] !== declared) {
-        throw new Error('Legion dependency in Cargo.lock does not match the exact compiler revision in Cargo.toml');
+    if (!declared) {
+        throw new Error('Legion dependency revision is missing from Cargo.toml');
     }
     return declared;
+}
+
+function resolveCompilerForTarget(triple, lockModeArgs, allowLocal) {
+    const result = spawnSync('cargo', [
+        'metadata', '--format-version', '1', '--filter-platform', triple, ...lockModeArgs,
+    ], {cwd: ROOT, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024});
+    if (result.error) throw result.error;
+    if (result.status !== 0) throw new Error('Cargo could not resolve compiler dependencies: ' + result.stderr.trim());
+    return resolveCompilerBuildIdentity(JSON.parse(result.stdout), declaredCompilerRevision(), {allowLocal});
 }
 
 /** @typedef {{ triple: string, packageDir: string, npmTriple: string, short: string }} NativeTarget */
@@ -46,6 +54,7 @@ function parseArgs(argv) {
         mode: positionals.find((arg) => arg === 'napi') ?? 'napi',
         all: flags.includes('--all'),
         debug: flags.includes('--debug'),
+        local: flags.includes('--local'),
     };
 }
 
@@ -94,15 +103,15 @@ function nativeArtifact(triple, release) {
 function buildNapi(opts) {
     const release = !opts.debug;
     const targets = selectTargets(NATIVE_TARGETS, opts.all);
-    const buildId = boostBuildId();
-    const extraEnv = {NYAR_COMPILER_BUILD_ID: buildId};
-    console.log('Compiler: ' + buildId);
-
+    const lockModeArgs = opts.local ? ['--offline'] : ['--locked'];
     for (const target of targets) {
         const {triple} = target;
         const profile = release ? ['--release'] : [];
+        const compiler = resolveCompilerForTarget(triple, lockModeArgs, opts.local);
+        const extraEnv = {NYAR_COMPILER_BUILD_ID: compiler.identity};
+        console.log('Compiler: ' + compiler.identity + ' (' + compiler.kind + ')');
         console.log(`\n→ ${triple} → projects/ts/platforms/${target.packageDir}`);
-        run('cargo', ['build', '--locked', ...profile, '--target', triple, '-p', 'valkyrie-napi', '--target-dir', join(ROOT, 'target')], extraEnv);
+        run('cargo', ['build', ...lockModeArgs, ...profile, '--target', triple, '-p', 'valkyrie-napi', '--target-dir', join(ROOT, 'target')], extraEnv);
 
         const source = nativeArtifact(triple, release);
         const destination = join(ROOT, 'projects', 'ts', 'platforms', target.packageDir, 'lib', `valkyrie.${target.npmTriple}.node`);
