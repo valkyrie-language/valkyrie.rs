@@ -143,11 +143,62 @@ pub fn legion_check_artifact_fresh(output_dir: String, expected_target: String, 
     LegionArtifactFreshness { fresh: freshness.fresh, reason: freshness.reason, level: freshness.level }
 }
 
-/// 运行 `legion test`（结构化；不经 argv）。
+/// 运行 `legion test`（结构化；不经 argv，直接消费 Legion 逐用例真实结果）。
+///
+/// 旧链路转发 Asgard `test_project`，其在测试结束后强制查找 HTML 报告包
+/// `projects/legion.report`（独立工作区缺失即整体失败），且把退出码硬编码为
+/// `passed: 1/0`。这里直接调用 Legion `test_project_at`，保留真实通过/失败/跳过
+/// 计数与逐用例错误详情；默认目标 `wasm-node`（产物由独立 Node 进程实际执行）。
 #[napi]
 pub fn legion_test(project_dir: String, target: Option<String>) -> LegionTestOutcome {
-    let outcome = package_manager_asgard::product::test_project(PathBuf::from(project_dir), target);
-    LegionTestOutcome { ok: outcome.ok, error: outcome.error, passed: outcome.passed, failed: outcome.failed, skipped: outcome.skipped }
+    let target_label = target.filter(|value| !value.trim().is_empty()).unwrap_or_else(|| "wasm-node".into());
+    let project_path = PathBuf::from(project_dir);
+    let project_name = project_path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+    let failed_outcome = |message: String| LegionTestOutcome { ok: false, error: Some(message), passed: 0, failed: 1, skipped: 0 };
+
+    let worker = std::thread::Builder::new().name("legion-test".into()).stack_size(64 * 1024 * 1024).spawn(move || {
+        let selector = package_manager_legion::legion::api::test::LegionTestSelector {
+            targets: Some(vec![target_label]),
+            filter: None,
+            runner_overrides: Vec::new(),
+            verbose: false,
+        };
+        package_manager_legion::legion::api::test::test_project_at(&project_path, &project_name, &selector)
+    });
+
+    let handle = match worker {
+        Ok(handle) => handle,
+        Err(error) => return failed_outcome(format!("failed to spawn legion test thread: {error}")),
+    };
+    match handle.join() {
+        Ok(Ok(report)) => {
+            let mut failures = Vec::new();
+            for group in &report.targets {
+                for case in &group.cases {
+                    if case.status != "pass" && case.status != "skip" {
+                        let detail = case.error.clone().unwrap_or_else(|| "no error detail".to_string());
+                        failures.push(format!("{} [{}] {}: {}", group.target, case.status, case.name, detail));
+                    }
+                }
+            }
+            let ok = report.total_failed == 0;
+            LegionTestOutcome {
+                ok,
+                error: if ok {
+                    None
+                } else if failures.is_empty() {
+                    Some("legion test reported failures".into())
+                } else {
+                    Some(failures.join("\n"))
+                },
+                passed: report.total_passed.min(u32::MAX as usize) as u32,
+                failed: report.total_failed.min(u32::MAX as usize) as u32,
+                skipped: report.total_skipped.min(u32::MAX as usize) as u32,
+            }
+        }
+        Ok(Err(error)) => failed_outcome(error.to_string()),
+        Err(_) => failed_outcome("legion test worker thread panicked".into()),
+    }
 }
 
 /// Legion 内嵌 OVM：列出 `.odin` 导出。

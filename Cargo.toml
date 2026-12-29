@@ -23,16 +23,16 @@ repository = "https://github.com/valkyrie-language/valkyrie.rs"
 # 实现（含 OVM 运行时）已全部内化进 Boost，仅经 git `rev` 链接 `oovm/rust-boost`。
 [workspace.dependencies]
 # 白盒 harness / 集成测试经 git `rev` 链接；本机路径写在 `.cargo/config.toml`。
-data-text-awsl = { git = "https://github.com/oovm/rust-boost", rev = "c35f501f415a48b663b0fb29a17f19373a6281dd" }
-data-text-core = { git = "https://github.com/oovm/rust-boost", rev = "c35f501f415a48b663b0fb29a17f19373a6281dd" }
-language-testing = { git = "https://github.com/oovm/rust-boost", rev = "c35f501f415a48b663b0fb29a17f19373a6281dd" }
-data-text-von = { git = "https://github.com/oovm/rust-boost", rev = "c35f501f415a48b663b0fb29a17f19373a6281dd", features = ["serde"] }
-data-text-valkyrie = { git = "https://github.com/oovm/rust-boost", rev = "c35f501f415a48b663b0fb29a17f19373a6281dd" }
+data-text-awsl = { git = "https://github.com/oovm/rust-boost", rev = "80c3638375b6a0b6aaad087babb8eb9bda3bbff9" }
+data-text-core = { git = "https://github.com/oovm/rust-boost", rev = "80c3638375b6a0b6aaad087babb8eb9bda3bbff9" }
+language-testing = { git = "https://github.com/oovm/rust-boost", rev = "80c3638375b6a0b6aaad087babb8eb9bda3bbff9" }
+data-text-von = { git = "https://github.com/oovm/rust-boost", rev = "80c3638375b6a0b6aaad087babb8eb9bda3bbff9", features = ["serde"] }
+data-text-valkyrie = { git = "https://github.com/oovm/rust-boost", rev = "80c3638375b6a0b6aaad087babb8eb9bda3bbff9" }
 # Node-API 导出层的唯一实现依赖：Boost 的 Valkyrie 产品工具链（legion / asgard / product / execution / ovm）。
 # `package.manager.asgard` 自 Boost `d84299a9` 起独立成 crate。
-package-manager-legion = { git = "https://github.com/oovm/rust-boost", rev = "c35f501f415a48b663b0fb29a17f19373a6281dd" }
+package-manager-legion = { git = "https://github.com/oovm/rust-boost", rev = "80c3638375b6a0b6aaad087babb8eb9bda3bbff9" }
 # Asgard 静态交付与 `legion test` 产品入口（`package.manager.asgard::product`）。
-package-manager-asgard = { git = "https://github.com/oovm/rust-boost", rev = "c35f501f415a48b663b0fb29a17f19373a6281dd" }
+package-manager-asgard = { git = "https://github.com/oovm/rust-boost", rev = "80c3638375b6a0b6aaad087babb8eb9bda3bbff9" }
 legion-fixtures = { path = "projects/fixtures/legion-fixtures" }
 
 serde = { version = "1.0.228", features = ["derive", "rc"] }
