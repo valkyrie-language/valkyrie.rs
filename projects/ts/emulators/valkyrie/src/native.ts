@@ -6,10 +6,16 @@ export type LegionLibraryExport = {
     sourceName: string;
     physicalArtifact: string;
     abi: string;
+    /** 是否携带已冻结的载体签名；`false` 时 `parameters`/`returns` 无意义，消费侧必须在编组前拒绝。 */
+    signatureAvailable: boolean;
     /** 形参宿主载体标签（`i64` / `i64[]` / `utf8`，按形参顺序）；未冻结时为空数组。 */
     parameters: string[];
+    /** 形参声明名（按形参顺序，与 `parameters` 等长）；消费侧按名绑定用例字段。 */
+    parameterNames: string[];
     /** 返回宿主载体标签（`i64` / `bool` / `utf8` / `i64[]` / `unit`）；未冻结时为空串。 */
     returns: string;
+    /** 依赖模块名才能导入的宿主的冻结模块名（当前仅 `cpython`）；空串表示不依赖模块名。 */
+    moduleName: string;
 };
 
 export type LegionExecutionManifestView = {
