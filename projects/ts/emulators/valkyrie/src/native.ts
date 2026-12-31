@@ -52,6 +52,7 @@ export type LegionTestOutcome = {
 export type LegionPlanOptions = {
     projectDir: string;
     target?: string;
+    win64NodeDelivery?: LegionWin64NodeDelivery;
 };
 
 export type LegionPlanOutcome = {

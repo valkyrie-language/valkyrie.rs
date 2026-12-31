@@ -4,7 +4,7 @@
 //! `package_manager_legion::product`。
 
 use napi_derive::napi;
-use package_manager_legion::product::{BuildOptions, Win64NodeDelivery, Win64NodeDeliveryRequest, build_project_with_delivery};
+use package_manager_legion::product::{BuildOptions, Win64NodeDelivery, Win64NodeDeliveryRequest, build_project_with_delivery, plan_project_with_delivery};
 
 /// N-API 暴露的单个语义源码组摘要。
 #[napi(object)]
@@ -22,6 +22,8 @@ pub struct LegionPlanOptions {
     pub project_dir: String,
     /// 编译目标平台字符串，缺省为 `clr`。
     pub target: Option<String>,
+    /// Use the same verified heap delivery as the corresponding build.
+    pub win64_node_delivery: Option<LegionWin64NodeDelivery>,
 }
 
 /// `legionPlan` 的结构化返回。
@@ -111,10 +113,17 @@ pub struct LegionBuildOutcome {
 /// 解析 workspace 并输出 build plan（不进入 Compiler）。
 #[napi]
 pub fn legion_plan(options: LegionPlanOptions) -> LegionPlanOutcome {
-    let outcome = package_manager_legion::product::plan_project(&package_manager_legion::product::PlanOptions {
+    let delivery = match options.win64_node_delivery.map(LegionWin64NodeDelivery::verify).transpose() {
+        Ok(delivery) => delivery,
+        Err(error) => return LegionPlanOutcome {
+            ok: false, error: Some(error), project: None, target: None, workspace_root: None, output_dir: None,
+            source_count: 0, semantic_group_count: 0, dependency_count: 0, groups: Vec::new(),
+        },
+    };
+    let outcome = plan_project_with_delivery(&package_manager_legion::product::PlanOptions {
         project_dir: options.project_dir.into(),
         target: options.target,
-    });
+    }, delivery.as_ref());
     LegionPlanOutcome {
         ok: outcome.ok,
         error: outcome.error,
