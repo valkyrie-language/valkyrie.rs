@@ -26,7 +26,7 @@ pub use legion_host_api::{
 };
 pub use package_manager_asgard as asgard;
 pub use package_manager_legion::legion;
-pub use product_api::{LegionBuildOptions, LegionBuildOutcome, LegionPlanOptions, LegionPlanOutcome, LegionSemanticGroupItem};
+pub use product_api::{LegionBuildOptions, LegionBuildOutcome, LegionPlanOptions, LegionPlanOutcome, LegionSemanticGroupItem, LegionWin64NodeDelivery};
 
 /// `legion run` / `legion spy` 等 CLI 子进程等价结果。
 #[napi(object)]

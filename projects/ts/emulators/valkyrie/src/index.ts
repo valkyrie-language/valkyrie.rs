@@ -28,6 +28,7 @@ export {
     legionTest,
     type LegionArtifactFreshness,
     type LegionBuildOptions,
+    type LegionWin64NodeDelivery,
     type LegionBuildOutcome,
     type LegionExecutionManifestView,
     type LegionPlanOptions,

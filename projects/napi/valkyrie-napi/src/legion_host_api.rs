@@ -5,6 +5,8 @@ use std::path::PathBuf;
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
 
+use crate::product_api::LegionWin64NodeDelivery;
+
 /// execution manifest 摘要（JSON 友好）。
 #[napi(object)]
 pub struct LegionExecutionManifestView {
@@ -134,12 +136,16 @@ pub fn legion_toolchain_fingerprint() -> String {
 /// `project_dir` 提供时重算当前 workspace 输入摘要，达到 `fully-verified`；
 /// 不提供时最高只能达到 `artifact-self-consistent`。
 #[napi]
-pub fn legion_check_artifact_fresh(output_dir: String, expected_target: String, project_dir: Option<String>) -> LegionArtifactFreshness {
-    let freshness = package_manager_legion::execution::check_artifact_fresh(
-        &PathBuf::from(output_dir),
-        &expected_target,
-        project_dir.as_deref().map(std::path::Path::new),
-    );
+pub fn legion_check_artifact_fresh(
+    output_dir: String, expected_target: String, project_dir: Option<String>, win64_node_delivery: Option<LegionWin64NodeDelivery>,
+) -> LegionArtifactFreshness {
+    let output_dir = PathBuf::from(output_dir);
+    let project_dir = project_dir.as_deref().map(std::path::Path::new);
+    let freshness = match win64_node_delivery.map(LegionWin64NodeDelivery::verify).transpose() {
+        Ok(Some(delivery)) => delivery.check_artifact_fresh(&output_dir, &expected_target, project_dir),
+        Ok(None) => package_manager_legion::execution::check_artifact_fresh(&output_dir, &expected_target, project_dir),
+        Err(reason) => return LegionArtifactFreshness { fresh: false, reason: Some(reason), level: "stale".into() },
+    };
     LegionArtifactFreshness { fresh: freshness.fresh, reason: freshness.reason, level: freshness.level }
 }
 

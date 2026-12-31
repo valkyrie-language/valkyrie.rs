@@ -4,6 +4,7 @@
 //! `package_manager_legion::product`。
 
 use napi_derive::napi;
+use package_manager_legion::product::{BuildOptions, Win64NodeDelivery, Win64NodeDeliveryRequest, build_project_with_delivery};
 
 /// N-API 暴露的单个语义源码组摘要。
 #[napi(object)]
@@ -57,6 +58,35 @@ pub struct LegionBuildOptions {
     pub target: Option<String>,
     /// 产物输出目录，缺省由规划决定。
     pub output_dir: Option<String>,
+    /// Explicit heap delivery from trusted host configuration for Win64 Node.
+    pub win64_node_delivery: Option<LegionWin64NodeDelivery>,
+}
+
+/// Trusted host configuration for linking the independent Win64 heap.
+#[napi(object)]
+pub struct LegionWin64NodeDelivery {
+    /// Absolute path to the selected runtime archive.
+    pub runtime_archive: String,
+    /// Expected SHA-256 of the selected archive.
+    pub runtime_sha256: String,
+    /// Absolute path to the selected linker.
+    pub linker: String,
+    /// Absolute path to the selected librarian.
+    pub librarian: String,
+    /// Absolute path to the selected x64 Kernel32 import library.
+    pub kernel32: String,
+}
+
+impl LegionWin64NodeDelivery {
+    pub(crate) fn verify(self) -> Result<Win64NodeDelivery, String> {
+        Win64NodeDelivery::verify(Win64NodeDeliveryRequest {
+            runtime_archive: self.runtime_archive.into(),
+            runtime_sha256: self.runtime_sha256,
+            linker: self.linker.into(),
+            librarian: self.librarian.into(),
+            kernel32: self.kernel32.into(),
+        })
+    }
 }
 
 /// `legionBuild` 的结构化返回。
@@ -106,11 +136,17 @@ pub fn legion_plan(options: LegionPlanOptions) -> LegionPlanOutcome {
 /// 编译项目并落盘产物（结构化结果）。
 #[napi]
 pub fn legion_build(options: LegionBuildOptions) -> LegionBuildOutcome {
-    let outcome = package_manager_legion::product::build_project(&package_manager_legion::product::BuildOptions {
+    let delivery = match options.win64_node_delivery.map(LegionWin64NodeDelivery::verify).transpose() {
+        Ok(delivery) => delivery,
+        Err(error) => return LegionBuildOutcome {
+            ok: false, error: Some(error), project: None, target: None, output_dir: None, artifacts: Vec::new(), entry_symbol: None,
+        },
+    };
+    let outcome = build_project_with_delivery(&BuildOptions {
         project_dir: options.project_dir.into(),
         target: options.target,
         output_dir: options.output_dir.map(Into::into),
-    });
+    }, delivery.as_ref());
     LegionBuildOutcome {
         ok: outcome.ok,
         error: outcome.error,

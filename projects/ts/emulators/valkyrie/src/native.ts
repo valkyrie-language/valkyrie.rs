@@ -71,6 +71,16 @@ export type LegionBuildOptions = {
     projectDir: string;
     target?: string;
     outputDir?: string;
+    win64NodeDelivery?: LegionWin64NodeDelivery;
+};
+
+/** Trusted host configuration for the optional Win64 native heap. */
+export type LegionWin64NodeDelivery = {
+    runtimeArchive: string;
+    runtimeSha256: string;
+    linker: string;
+    librarian: string;
+    kernel32: string;
 };
 
 export type LegionBuildOutcome = {
@@ -120,7 +130,7 @@ type ValkyrieNativeAddon = {
     legionPlan(options: LegionPlanOptions): LegionPlanOutcome;
     legionBuild(options: LegionBuildOptions): LegionBuildOutcome;
     legionTest(projectDir: string, target?: string): LegionTestOutcome;
-    legionCheckArtifactFresh(outputDir: string, expectedTarget: string, projectDir?: string): LegionArtifactFreshness;
+    legionCheckArtifactFresh(outputDir: string, expectedTarget: string, projectDir?: string, win64NodeDelivery?: LegionWin64NodeDelivery): LegionArtifactFreshness;
     legionReadExecutionManifest(outputDir: string): LegionExecutionManifestView | null;
     legionCompilerBuildIdentity(): string;
     legionToolchainFingerprint(): string;
